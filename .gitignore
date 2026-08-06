@@ -1,0 +1,42 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.python-version
+venv/
+.venv/
+
+# ===== Environment / secrets (never commit) =====
+.env
+.env.*
+!.env.example
+
+# ===== Local runtime output =====
+logs/
+backups/
+data/
+*.dump
+*.zip
+
+# reports/ holds generated per-coin outputs (gitignored). The
+# benchmark summary is committed because the README links to it.
+reports/
+!reports/
+reports/*
+!reports/performance.md
+
+# ===== Test / tooling caches =====
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+htmlcov/
+
+# ===== Editors / OS =====
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
