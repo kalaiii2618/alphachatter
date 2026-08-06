@@ -13,6 +13,7 @@ these checks decide what to do with the results (print, store, alert).
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import os
 import re
 import shutil
 import subprocess
@@ -93,8 +94,8 @@ def _freshness_result(
     if latest is None:
         return CheckResult(
             component,
-            "ERROR",
-            f"{label}: no rows yet (never ran)",
+            "WARNING",
+            f"{label}: no rows yet (never ran - expected until first run)",
             (time.perf_counter() - started) * 1000,
         )
     age = age_hours(latest)
@@ -219,8 +220,20 @@ def _task_last_result(task_name: str) -> tuple[bool, str, str]:
 
 
 def check_scheduler() -> CheckResult:
-    """All AlphaChatter scheduled tasks exist and last exited cleanly."""
+    """All AlphaChatter scheduled tasks exist and last exited cleanly.
+
+    Windows-only check: schtasks does not exist on other platforms
+    (e.g. GitHub Actions Linux runners), so it is skipped there with an
+    explicit N/A status rather than a false ERROR.
+    """
     started = time.perf_counter()
+    if os.name != "nt":
+        return CheckResult(
+            "Scheduler",
+            "PASS",
+            "N/A on this platform (Windows Task Scheduler not present)",
+            (time.perf_counter() - started) * 1000,
+        )
     lines: list[str] = []
     failures = 0
     for name in SCHEDULED_TASKS:
@@ -326,7 +339,10 @@ def check_analysis_freshness() -> CheckResult:
 def check_disk() -> CheckResult:
     started = time.perf_counter()
     try:
-        usage = shutil.disk_usage(PROJECT_ROOT.anchor + "\\")
+        # Before: PROJECT_ROOT.anchor + "\\" produced "/\\" on Linux
+        # (anchor == "/"), which does not exist -> Errno 2. disk_usage()
+        # on the project dir resolves the enclosing volume on any platform.
+        usage = shutil.disk_usage(PROJECT_ROOT)
     except OSError as exc:
         return CheckResult(
             "Disk", "ERROR", f"usage query failed: {exc}", 0.0

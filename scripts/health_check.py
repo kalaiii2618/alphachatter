@@ -54,6 +54,12 @@ def main() -> int:
         if r.status != "PASS":
             print(f"{'':<15}{'':<10}  duration_ms={r.duration_ms:.1f}")
 
+    # Severity tiers - only ERROR fails the job:
+    #   ERROR   - actionable: DB unreachable, external API broken,
+    #             disk probe failing, scheduler broken on Windows
+    #   WARNING - degraded or expected-transient state (e.g. "never ran"
+    #             on a fresh deployment); reported but not a hard failure
+    #   PASS    - healthy
     summary = ", ".join(f"{r.component}={r.status}" for r in results)
     print()
     print(f"SUMMARY: {summary}")
