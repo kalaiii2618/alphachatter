@@ -2,7 +2,7 @@
 
 Tables:
     raw_posts        - every scraped social post, deduplicated by source+post_id
-    price_candles    - OHLCV candles per coin per hour (Binance)
+    price_candles    - OHLCV candles per coin per hour (CoinGecko)
     sentiment_scores - per-post sentiment score from FinBERT
     hourly_sentiment - aggregated, volume-weighted sentiment per coin per hour
     analysis_results - append-only store of completed analyses (never overwritten)

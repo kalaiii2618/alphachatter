@@ -1,4 +1,4 @@
-"""Run one full ingestion cycle: Reddit + StockTwits + Binance prices.
+"""Run one full ingestion cycle: Reddit + StockTwits + CoinGecko prices.
 
 Intended to be scheduled hourly (cron or an n8n workflow).
 
@@ -12,7 +12,7 @@ from pathlib import Path
 # Allow running as a plain script from the scripts/ dir.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.ingestion.binance_price import fetch_and_store_prices
+from app.ingestion.coingecko_price import fetch_and_store_prices
 from app.ingestion.hn_scraper import scrape_hn
 from app.ingestion.reddit_scraper import scrape_reddit
 from app.ingestion.stocktwits_scraper import scrape_stocktwits
@@ -40,12 +40,12 @@ def main():
     except Exception as exc:
         print(f"  -> Hacker News FAILED: {type(exc).__name__}: {exc}")
 
-    print("Fetching Binance price candles...")
+    print("Fetching CoinGecko price candles...")
     try:
         price_count = fetch_and_store_prices()
         print(f"  -> {price_count} new candles")
     except Exception as exc:
-        print(f"  -> Binance FAILED: {type(exc).__name__}: {exc}")
+        print(f"  -> CoinGecko FAILED: {type(exc).__name__}: {exc}")
 
     print("Ingestion cycle complete.")
 

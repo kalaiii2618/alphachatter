@@ -159,9 +159,9 @@ def _http_reachable(component: str, url: str, headers: dict | None = None) -> Ch
     )
 
 
-def check_binance() -> CheckResult:
-    settings = get_settings()
-    return _http_reachable("Binance", f"{settings.binance_base_url}/api/v3/time")
+def check_coingecko() -> CheckResult:
+    """CoinGecko API status (price data source; no key required)."""
+    return _http_reachable("CoinGecko", "https://api.coingecko.com/api/v3/ping")
 
 
 def check_stocktwits() -> CheckResult:
@@ -396,7 +396,7 @@ def run_all_checks() -> list[CheckResult]:
     """Run every component check in dependency order and return results."""
     return [
         check_database(),
-        check_binance(),
+        check_coingecko(),
         check_stocktwits(),
         check_reddit(),
         check_scheduler(),

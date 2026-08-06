@@ -11,7 +11,7 @@ Alert conditions:
     - no aggregation for >2 hours      (hourly_sentiment)
     - no analysis for >2 days          (analysis_results)
     - database unreachable
-    - Binance unavailable
+    - CoinGecko unavailable
     - StockTwits unavailable
     - disk usage >90%
 
@@ -36,7 +36,7 @@ from app.monitoring.checks import (
     SENTIMENT_FRESH_ERROR_HOURS,
     AGGREGATION_FRESH_ERROR_HOURS,
     age_hours,
-    check_binance,
+    check_coingecko,
     check_database,
     check_disk,
     check_stocktwits,
@@ -63,9 +63,9 @@ def evaluate_conditions() -> list[tuple[str, str, str]]:
     if db.status == "ERROR":
         alerts.append(("database_unreachable", "critical", db.message))
 
-    binance = check_binance()
-    if binance.status == "ERROR":
-        alerts.append(("binance_unavailable", "critical", binance.message))
+    coingecko = check_coingecko()
+    if coingecko.status == "ERROR":
+        alerts.append(("coingecko_unavailable", "critical", coingecko.message))
 
     stocktwits = check_stocktwits()
     if stocktwits.status == "ERROR":
