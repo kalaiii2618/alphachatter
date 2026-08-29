@@ -35,7 +35,10 @@ def test_analyze_coin_returns_null_result_for_noise(monkeypatch):
     rng = np.random.default_rng(42)
     idx = pd.date_range("2026-01-01", periods=120, freq="h", tz="UTC")
     frame = pd.DataFrame(
-        {"sentiment": rng.normal(size=120), "log_return": rng.normal(size=120)},
+        {
+            "sentiment": rng.normal(size=120),
+            "log_return": rng.normal(size=120),
+        },
         index=idx,
     )
     monkeypatch.setattr("app.analysis.correlation._load_series", lambda coin: frame)
