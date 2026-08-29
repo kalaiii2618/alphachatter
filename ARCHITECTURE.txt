@@ -1,0 +1,656 @@
+================================================================================
+                        ALPHACHATTER — PROJECT ARCHITECTURE
+              Crypto Sentiment-Price Causality Research Platform
+================================================================================
+
+Version:    1.0
+Date:       2026-08-29
+Repo:       https://github.com/kalaiii2618/alphachatter
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+AlphaChatter is a fully automated research platform that tests whether
+social media sentiment can predict cryptocurrency price movements. It
+collects social posts (Reddit, StockTwits, Hacker News) and price data
+(CoinGecko) hourly, scores sentiment with FinBERT, aggregates to hourly
+series, and runs Pearson correlation + Granger causality analysis with
+proper statistical safeguards (Benjamini-Hochberg correction, walk-forward
+out-of-sample validation).
+
+The system runs on Windows via Task Scheduler (local) and GitHub Actions
+(cloud), backed by a Neon Postgres database, with a Next.js dashboard
+displaying real-time results.
+
+================================================================================
+2. TRACKED COINS
+================================================================================
+
+    BTC  (Bitcoin)
+    ETH  (Ethereum)
+    SOL  (Solana)
+    XRP  (Ripple)
+    DOGE (Dogecoin)
+
+Configured in .env via TRACKED_COINS env var, consumed by app/config.py.
+
+================================================================================
+3. SYSTEM ARCHITECTURE
+================================================================================
+
+    ┌─────────────────────────────────────────────────────────────────┐
+    │                     DATA SOURCES                                │
+    │                                                                 │
+    │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────┐   │
+    │  │  Reddit   │  │StockTwits│  │ Hacker   │  │  CoinGecko   │   │
+    │  │  (PRAW)   │  │ (REST)   │  │   News   │  │  (REST API)  │   │
+    │  └────┬─────┘  └────┬─────┘  │ (Algolia)│  │              │   │
+    │       │              │        └────┬─────┘  └──────┬───────┘   │
+    │       │              │             │                │           │
+    └───────┼──────────────┼─────────────┼────────────────┼───────────┘
+            │              │             │                │
+            ▼              ▼             ▼                ▼
+    ┌─────────────────────────────────────────────────────────────────┐
+    │                   INGESTION LAYER                               │
+    │                                                                 │
+    │  scripts/run_ingestion.py                                      │
+    │  ├── reddit_scraper.py         (PRAW, 50 posts/coin)           │
+    │  ├── stocktwits_scraper.py     (REST, browser UA bypass)       │
+    │  ├── hn_scraper.py             (Algolia API, fuzzy match)      │
+    │  └── coingecko_price.py        (OHLC candles, rate-limited)    │
+    │                                                                 │
+    │  Scheduled: Hourly (Task Scheduler / GitHub Actions)            │
+    └─────────────────────────────┬───────────────────────────────────┘
+                                  │
+                                  ▼
+    ┌─────────────────────────────────────────────────────────────────┐
+    │                     NEON POSTGRES DB                            │
+    │                                                                 │
+    │  Tables:                                                        │
+    │  ├── raw_posts            (social posts, deduped by source+id)  │
+    │  ├── price_candles        (OHLCV per coin per hour)             │
+    │  ├── sentiment_scores     (FinBERT per-post scores)            │
+    │  ├── hourly_sentiment     (aggregated per coin per hour)        │
+    │  ├── analysis_results     (append-only, one row per coin/run)   │
+    │  ├── system_health        (append-only health check results)    │
+    │  ├── pipeline_metrics     (table count snapshots for growth)    │
+    │  └── system_alerts        (append-only alert store)             │
+    │                                                                 │
+    └───────┬──────────┬──────────────────────────┬───────────────────┘
+            │          │                          │
+            ▼          ▼                          ▼
+    ┌────────────────────────────┐  ┌──────────────────────────────────┐
+    │    PROCESSING PIPELINE     │  │      MONITORING LAYER            │
+    │                            │  │                                  │
+    │  Step 1: Ingestion         │  │  scripts/health_check.py         │
+    │    run_ingestion.py        │  │  ├── 12 component checks         │
+    │    (Reddit/ST/HN/CG)       │  │  ├── store_health_rows()        │
+    │                            │  │  └── record_pipeline_metrics()   │
+    │  Step 2: Scoring           │  │                                  │
+    │    finbert_scorer.py       │  │  scripts/check_alerts.py         │
+    │    (FinBERT NLP model)     │  │  ├── 8 alert conditions          │
+    │                            │  │  ├── dedup on open alerts        │
+    │  Step 3: Aggregation       │  │  └── auto-resolve cleared alerts  │
+    │    aggregate.py            │  │                                  │
+    │    (hourly rollup)         │  │  Scheduled: Hourly               │
+    │                            │  └──────────────────────────────────┘
+    │  Step 4: Analysis          │
+    │    correlation.py          │
+    │    (Pearson + Granger)     │
+    │                            │
+    │  Scheduled: Hourly(1-3)    │
+    │             Daily (4)      │
+    └────────────────────────────┘
+                    │
+                    ▼
+    ┌─────────────────────────────────────────────────────────────────┐
+    │                    FASTAPI BACKEND                              │
+    │                                                                 │
+    │  Port: 8000                                                     │
+    │  CORS: allow_origins=["*"]                                      │
+    │  All endpoints are READ-ONLY (serve stored DB results)          │
+    │                                                                 │
+    │  GET /coins                           → tracked coin list       │
+    │  GET /coins/{coin}/overlay?hours=N    → sentiment+price series  │
+    │  GET /coins/{coin}/analysis           → live re-analysis        │
+    │  GET /analysis/latest                 → latest per coin         │
+    │  GET /analysis/history?coin=&limit=N  → all runs, newest first  │
+    │  GET /analysis/{coin}?limit=N         → one coin's history      │
+    │  GET /analysis/report/{coin}          → latest report + summary │
+    │  GET /system/health?limit=N           → component health checks │
+    │  GET /system/metrics?limit=N          → pipeline growth data    │
+    │  GET /system/alerts?limit=N           → system alerts           │
+    │  GET /system/data-quality             → data quality report     │
+    └─────────────────────────────┬───────────────────────────────────┘
+                                  │
+                                  ▼
+    ┌─────────────────────────────────────────────────────────────────┐
+    │                  NEXT.JS DASHBOARD (v15.5.22)                   │
+    │                                                                 │
+    │  Port: 3000                                                     │
+    │  Runtime: Turbopack                                             │
+    │  State: React Query (TanStack Query)                            │
+    │  Styling: Tailwind CSS + shadcn/ui                              │
+    │  Charts: Recharts                                               │
+    │                                                                 │
+    │  Routes:                                                        │
+    │  ├── /                    (Overview dashboard)                  │
+    │  ├── /analysis            (Analysis table + rigor board)        │
+    │  ├── /reports             (Reports with CSV export)             │
+    │  ├── /coin/[symbol]       (Per-coin detail view)                │
+    │  ├── /settings            (Configuration display)               │
+    │  ├── /system/health       (Health check dashboard)              │
+    │  ├── /system/alerts       (Alert management)                    │
+    │  ├── /system/metrics      (Pipeline metrics + growth charts)    │
+    │  └── /system/data-quality (Data quality report)                 │
+    │                                                                 │
+    │  API client: src/lib/api.ts (fetches from localhost:8000)       │
+    │  Hooks: src/lib/hooks.ts (React Query wrappers)                 │
+    │  Types: src/lib/types.ts (TypeScript interfaces)                │
+    └─────────────────────────────────────────────────────────────────┘
+
+================================================================================
+4. DATABASE SCHEMA — 8 TABLES
+================================================================================
+
+4.1  raw_posts
+────────────────────────────────────────────────
+     Every scraped social post, deduplicated by (source, source_post_id).
+
+     id                  SERIAL PRIMARY KEY
+     source              VARCHAR(32)   — "reddit" | "stocktwits" | "hn"
+     source_post_id      VARCHAR(128)  — unique per source
+     coin                VARCHAR(16)   — "BTC", "ETH", etc.
+     author              VARCHAR(128)  — nullable
+     body                TEXT          — post content / title
+     url                 VARCHAR(512)  — nullable
+     created_at          TIMESTAMPTZ   — when the post was created
+     fetched_at          TIMESTAMPTZ   — when we scraped it
+     native_sentiment_label VARCHAR(16) — StockTwits only ("bullish"/"bearish"/NULL)
+
+     Indexes: ix_raw_posts_coin_time
+     Unique:  uq_source_post (source, source_post_id)
+
+4.2  price_candles
+────────────────────────────────────────────────
+     OHLCV candles per coin per hour from CoinGecko.
+
+     id                  SERIAL PRIMARY KEY
+     coin                VARCHAR(16)
+     open_time           TIMESTAMPTZ   — hour-aligned timestamp
+     open / high / low / close  FLOAT
+     volume              FLOAT         — CoinGecko OHLC has no volume; stored as 0.0
+
+     Unique:  uq_coin_candle_time (coin, open_time)
+
+4.3  sentiment_scores
+────────────────────────────────────────────────
+     Per-post sentiment score from FinBERT (ProsusAI/finbert).
+
+     id                  SERIAL PRIMARY KEY
+     post_id             INT FK→raw_posts.id (unique)
+     label               VARCHAR(16)   — "bullish" | "bearish" | "neutral"
+     score               FLOAT         — signed: +1.0 (bullish), -1.0 (bearish), 0.0 (neutral)
+     confidence          FLOAT         — model confidence 0..1
+     model_name          VARCHAR(64)   — default "finbert"
+     scored_at           TIMESTAMPTZ
+
+4.4  hourly_sentiment
+────────────────────────────────────────────────
+     Volume-weighted aggregate sentiment per coin per hour.
+
+     id                  SERIAL PRIMARY KEY
+     coin                VARCHAR(16)
+     hour                TIMESTAMPTZ   — UTC hour-aligned
+     mean_sentiment      FLOAT         — volume-weighted mean of signed scores
+     post_count          INT           — number of posts that hour
+     bullish_ratio       FLOAT         — fraction labeled bullish
+     last_aggregated_at  TIMESTAMPTZ   — nullable, set by aggregation step
+
+     Unique:  uq_coin_hour (coin, hour)
+
+4.5  analysis_results
+────────────────────────────────────────────────
+     Append-only store of completed analyses. One row per coin per run.
+     Previous rows are NEVER updated or overwritten.
+
+     id                  SERIAL PRIMARY KEY
+     coin                VARCHAR(16)
+     generated_at        TIMESTAMPTZ
+     sample_size         INT           — aligned hourly samples used
+     best_lag            INT NULL      — hours; + means sentiment leads price
+     correlation         FLOAT NULL    — Pearson r at best lag
+     correlation_pvalue  FLOAT NULL    — BH-corrected p-value
+     granger_pvalue      FLOAT NULL    — Granger causality F-test p-value
+     walk_forward_score  FLOAT NULL    — out-of-sample r at best lag
+     signal_strength     VARCHAR(16)   — none|negligible|weak|moderate|strong
+     confidence          VARCHAR(16)   — low|medium|high
+     summary             TEXT          — programmatically generated research report
+
+4.6  system_health
+────────────────────────────────────────────────
+     Append-only health check results. One row per component per run.
+
+     id                  SERIAL PRIMARY KEY
+     checked_at          TIMESTAMPTZ
+     component           VARCHAR(64)   — "Database", "CoinGecko", etc.
+     status              VARCHAR(16)   — "PASS" | "WARNING" | "ERROR"
+     message             TEXT
+     duration_ms         FLOAT
+
+4.7  pipeline_metrics
+────────────────────────────────────────────────
+     Row-count snapshots for growth tracking.
+
+     id                  SERIAL PRIMARY KEY
+     recorded_at         TIMESTAMPTZ
+     raw_posts           INT
+     price_candles       INT
+     sentiment_scores    INT
+     hourly_sentiment    INT
+     analysis_results    INT
+     rows_added          INT           — delta vs previous snapshot
+     runtime_ms          FLOAT
+
+4.8  system_alerts
+────────────────────────────────────────────────
+     Append-only alert store. Deduped: new row only when no open alert
+     of same type exists. Auto-resolved when condition clears.
+
+     id                  SERIAL PRIMARY KEY
+     created_at          TIMESTAMPTZ
+     alert_type          VARCHAR(64)   — e.g. "stale_ingestion"
+     severity            VARCHAR(16)   — "critical" | "warning"
+     message             TEXT
+     is_open             BOOLEAN       — True until resolved
+
+================================================================================
+5. DATA PIPELINE — 4 STEPS
+================================================================================
+
+5.1  STEP 1: INGESTION (Hourly)
+────────────────────────────────────────────────
+     Script:    scripts/run_ingestion.py
+     Schedule:  Every hour (Task Scheduler "HourlyIngestion" / GitHub Actions)
+
+     Sources:
+       a) Reddit         — PRAW client, 50 newest posts per coin subreddit
+                           Subreddits: Bitcoin, ethereum, solana, XRP, dogecoin,
+                           CryptoCurrency
+       b) StockTwits     — Public REST API, browser UA to bypass Cloudflare
+                           Endpoint: /api/2/streams/symbol/{COIN}.X.json
+                           Stores native bullish/bearish label
+       c) Hacker News    — Algolia HN Search API (free, keyless)
+                           Searches by coin name, verifies against token aliases
+                           to avoid fuzzy false positives
+       d) CoinGecko      — OHLC candles, keyless public tier
+                           Endpoint: /api/v3/coins/{id}/ohlc
+                           30-min buckets merged into hourly candles
+                           Rate limited: 2s gap between coins, retry on 429
+
+     Dedup:     Each source checks existing post IDs before inserting.
+                unique constraint on (source, source_post_id) is the safety net.
+
+5.2  STEP 2: SCORING (Hourly)
+────────────────────────────────────────────────
+     Script:    python -m app.sentiment.finbert_scorer
+     Schedule:  Every hour (GitHub Actions "Scoring" at :15)
+     Model:     ProsusAI/finbert (HuggingFace, local, free)
+
+     Process:
+       1. Query all raw_posts rows without a sentiment_scores row
+       2. Run FinBERT inference on each post's body text
+       3. Map: positive→bullish(+1.0), negative→bearish(-1.0), neutral→neutral(0.0)
+       4. Write one SentimentScore row per post
+
+     Model caching: GitHub Actions caches .hf-cache/ for faster startup.
+
+5.3  STEP 3: AGGREGATION (Hourly)
+────────────────────────────────────────────────
+     Script:    python -m app.analysis.aggregate
+     Schedule:  Runs after scoring (same GitHub Actions job)
+
+     Process:
+       1. Delete all hourly_sentiment rows for each coin (idempotent rebuild)
+       2. Join raw_posts + sentiment_scores, bucket by UTC hour
+       3. Compute per hour:
+            mean_sentiment = mean(signed scores)  — volume-weighted concept
+            post_count = number of posts
+            bullish_ratio = count(bullish) / total
+       4. Write hourly_sentiment rows
+
+     Note: Simple delete-and-rebuild approach; fine at current data volume.
+
+5.4  STEP 4: ANALYSIS (Daily)
+────────────────────────────────────────────────
+     Script:    scripts/run_analysis.py (or /coins/{coin}/analysis endpoint)
+     Schedule:  Daily (GitHub Actions "Analysis" at midnight UTC)
+
+     Statistical method:
+       1. Load aligned hourly series: sentiment[t] + price close[t]
+       2. Compute log returns: log_return[t] = log(close[t]) - log(close[t-1])
+       3. For each lag in [-24h, +24h]:
+            - lag > 0: sentiment[t] vs return[t+lag] (sentiment leads price)
+            - lag < 0: sentiment[t] vs return[t+lag] (sentiment follows price)
+            - Compute Pearson r and p-value at each lag
+       4. Apply Benjamini-Hochberg FDR correction (alpha=0.05)
+          (Prevents false positives from multiple hypothesis testing)
+       5. Walk-forward validation:
+            - Train on first 70% of data
+            - Test significant lags on remaining 30%
+            - Lag must replicate out-of-sample to be reported as real
+       6. Granger causality test as secondary check:
+            - F-test: does past sentiment help predict future returns
+              beyond what past returns alone predict?
+       7. Classify signal_strength: none|negligible|weak|moderate|strong
+       8. Generate plain-language research summary
+
+     Safety: If no lag survives both checks, the null result is reported
+     plainly — that is a valid finding, not a pipeline failure.
+
+================================================================================
+6. MONITORING & ALERTS
+================================================================================
+
+6.1  HEALTH CHECKS (12 components)
+────────────────────────────────────────────────
+     Script:    scripts/health_check.py
+     Schedule:  Every hour (Task Scheduler "HealthCheck" / GitHub Actions)
+
+     Checks performed:
+       1.  Database       — SELECT 1 connectivity test
+       2.  CoinGecko      — HTTP reachability (GET /ping)
+       3.  StockTwits     — HTTP reachability (browser UA)
+       4.  Reddit         — HTTP reachability (oauth endpoint)
+       5.  Scheduler      — Windows Task Scheduler task status (N/A on Linux)
+       6.  Ingestion      — Freshness of latest raw_posts/price_candles
+       7.  Sentiment      — Freshness of latest sentiment_scores
+       8.  Aggregation    — Freshness of latest hourly_sentiment
+       9.  Analysis       — Freshness of latest analysis_results
+       10. Disk           — Usage percentage (warn >80%, error >90%)
+       11. LogDir         — Directory exists and is writable
+       12. ReportDir      — Directory exists and is writable
+
+     Freshness thresholds:
+       Ingestion:    warn 3h, error 6h
+       Sentiment:    warn 3h, error 6h
+       Aggregation:  warn 3h, error 6h
+       Analysis:     warn 36h, error 72h (runs daily)
+
+     Also records a pipeline_metrics snapshot (table row counts + delta).
+
+6.2  ALERT ENGINE
+────────────────────────────────────────────────
+     Script:    scripts/check_alerts.py
+     Schedule:  Every hour (after health check)
+
+     Alert conditions:
+       - database_unreachable     (critical)
+       - coingecko_unavailable    (critical)
+       - stocktwits_unavailable   (warning)
+       - disk_usage_high          (critical, >90%)
+       - stale_ingestion          (critical, >2h)
+       - stale_scoring            (critical, >2h)
+       - stale_aggregation        (critical, >2h)
+       - stale_analysis           (warning, >2 days)
+
+     Behavior:
+       - Deduped: only one open alert per type at a time
+       - Auto-resolved: when condition clears, is_open set to False
+       - No notification integrations yet (stored + API only)
+
+================================================================================
+7. SCHEDULING
+================================================================================
+
+7.1  WINDOWS TASK SCHEDULER
+────────────────────────────────────────────────
+     Task Name                  Schedule        Script
+     ─────────────────────────  ──────────────  ─────────────────────────────
+     HourlyIngestion            Every hour      scripts/run_ingestion.py
+     HourlyScoring              Every hour      finbert_scorer + aggregate
+     DailyAnalysis              Daily midnight  scripts/run_analysis.py
+     HealthCheck                Every hour      scripts/health_check.py
+     Cleanup                    Daily           log/report cleanup
+
+     XML task definitions in alphachatter/task_*.xml
+
+7.2  GITHUB ACTIONS (Cloud CI/CD)
+────────────────────────────────────────────────
+     Workflow        Cron              What it does
+     ─────────────── ────────────────  ──────────────────────────────────
+     ingestion.yml   0 * * * *         Run full ingestion cycle
+     scoring.yml     15 * * * *        FinBERT scoring + aggregation
+     analysis.yml    0 0 * * *         Daily analysis for all coins
+     health.yml      (manual/dispatch) Health check run
+
+     Secrets: DATABASE_URL, REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET
+
+================================================================================
+8. BACKEND API — 11 ENDPOINTS
+================================================================================
+
+     Method  Endpoint                          Description
+     ──────  ────────────────────────────────  ──────────────────────────────
+     GET     /coins                            Tracked coin list
+     GET     /coins/{coin}/overlay?hours=N     Sentiment + price time series
+     GET     /coins/{coin}/analysis            LIVE re-analysis (recomputes)
+     GET     /analysis/latest                  Most recent result per coin
+     GET     /analysis/history?coin=&limit=N   All stored runs, newest first
+     GET     /analysis/{coin}?limit=N          History for a single coin
+     GET     /analysis/report/{coin}           Latest report with summary text
+     GET     /system/health?limit=N            Component health check results
+     GET     /system/metrics?limit=N           Pipeline row-count snapshots
+     GET     /system/alerts?limit=N            System alerts (open first)
+     GET     /system/data-quality              Data quality report JSON
+
+     NOTE: All read-only except /coins/{coin}/analysis which triggers
+     live computation. All others serve stored DB results.
+
+================================================================================
+9. FRONTEND DASHBOARD — 9 PAGES
+================================================================================
+
+9.1  Overview (/)
+────────────────────────────────────────────────
+     - Pipeline health summary (pass/warning/error counts)
+     - Latest analysis results table (all coins: correlation, lag, p-values)
+     - Quick stats: total posts, candles, scores, alerts
+
+9.2  Analysis (/analysis)
+────────────────────────────────────────────────
+     - Full analysis results table with all statistical columns
+     - Rigor board: per-coin statistical significance cards
+     - Hypothesis gauge: visual gauge of signal strength
+
+9.3  Reports (/reports)
+────────────────────────────────────────────────
+     - Per-coin research reports with summaries
+     - CSV export of all analysis results
+     - Report detail view
+
+9.4  Coin Detail (/coin/[symbol])
+────────────────────────────────────────────────
+     - Sentiment + price overlay chart (dual Y-axis)
+     - Historical analysis results for the coin
+     - Research summary display
+
+9.5  Settings (/settings)
+────────────────────────────────────────────────
+     - API URL configuration display
+     - Tracked coins list
+     - Pipeline configuration info
+
+9.6  System Health (/system/health)
+────────────────────────────────────────────────
+     - 12-component health status grid
+     - Pass/warning/error counts
+     - Last run timestamp
+     - Per-component detail with messages
+
+9.7  System Alerts (/system/alerts)
+────────────────────────────────────────────────
+     - Open vs resolved alerts
+     - Severity badges (critical/warning)
+     - Alert history with timestamps
+
+9.8  Pipeline Metrics (/system/metrics)
+────────────────────────────────────────────────
+     - Row counts across all tables
+     - Growth delta vs previous snapshot
+     - Time series chart of pipeline growth
+
+9.9  Data Quality (/system/data-quality)
+────────────────────────────────────────────────
+     - Per-coin quality check status
+     - Issues list (check name + status)
+     - Overall pass/fail summary
+
+================================================================================
+10. TECH STACK
+================================================================================
+
+BACKEND:
+     Language:       Python 3.12
+     Framework:      FastAPI (uvicorn, --reload)
+     ORM:            SQLAlchemy 2.x (DeclarativeBase)
+     Database:       Neon Postgres (serverless, connection pooling)
+     NLP Model:      ProsusAI/finbert (HuggingFace Transformers)
+     Statistics:     scipy, statsmodels (Granger causality, BH correction)
+     HTTP Client:    requests, praw (Reddit API)
+
+FRONTEND:
+     Framework:      Next.js 15.5.22 (App Router)
+     Runtime:        Turbopack
+     Language:       TypeScript
+     State:          React Query (TanStack Query)
+     UI Components:  shadcn/ui (Radix UI primitives)
+     Styling:        Tailwind CSS
+     Charts:         Recharts
+     Animations:     Framer Motion
+
+INFRASTRUCTURE:
+     Database:       Neon Postgres (cloud-hosted)
+     Scheduler:      Windows Task Scheduler (local)
+     CI/CD:          GitHub Actions (4 workflows)
+     Version Control: Git + GitHub
+
+================================================================================
+11. CONFIGURATION
+================================================================================
+
+     .env (backend):
+       DATABASE_URL              — Neon Postgres connection string
+       REDDIT_CLIENT_ID          — Reddit API client ID
+       REDDIT_CLIENT_SECRET      — Reddit API client secret
+       TRACKED_COINS             — Comma-separated list (default: BTC,ETH,SOL,XRP,DOGE)
+       BINANCE_BASE_URL          — Binance API base (default: https://api.binance.com)
+       STOCKTWITS_BASE_URL       — StockTwits API base
+
+     .env.local (frontend):
+       NEXT_PUBLIC_API_URL       — Backend URL (default: http://localhost:8000)
+
+================================================================================
+12. FILE STRUCTURE
+================================================================================
+
+AlphaChatter/
+├── alphachatter/                         # Backend
+│   ├── app/
+│   │   ├── api/
+│   │   │   └── main.py                   # FastAPI app, 11 endpoints
+│   │   ├── analysis/
+│   │   │   ├── correlation.py            # Pearson + Granger causality engine
+│   │   │   └── aggregate.py              # Hourly sentiment aggregation
+│   │   ├── db/
+│   │   │   ├── models.py                 # 8 SQLAlchemy ORM models
+│   │   │   └── session.py                # DB session factory
+│   │   ├── ingestion/
+│   │   │   ├── reddit_scraper.py         # PRAW Reddit scraper
+│   │   │   ├── stocktwits_scraper.py     # StockTwits REST scraper
+│   │   │   ├── hn_scraper.py             # Hacker News Algolia scraper
+│   │   │   └── coingecko_price.py        # CoinGecko OHLC fetcher
+│   │   ├── monitoring/
+│   │   │   ├── checks.py                 # 12 health check primitives
+│   │   │   └── store.py                  # DB write helpers for monitoring
+│   │   ├── sentiment/
+│   │   │   └── finbert_scorer.py         # FinBERT NLP scoring
+│   │   └── config.py                     # Pydantic Settings (env vars)
+│   ├── scripts/
+│   │   ├── run_ingestion.py              # Full ingestion cycle runner
+│   │   ├── health_check.py               # Health check + metrics snapshot
+│   │   └── check_alerts.py               # Alert evaluation engine
+│   ├── .github/workflows/                # 4 GitHub Actions workflows
+│   ├── task_*.xml                        # Windows Task Scheduler definitions
+│   ├── .env                              # Backend configuration
+│   └── requirements.txt                  # Python dependencies
+│
+├── alphachatter-dashboard/               # Frontend
+│   ├── src/
+│   │   ├── app/                          # Next.js App Router pages
+│   │   │   ├── page.tsx                  # Overview
+│   │   │   ├── analysis/page.tsx         # Analysis table
+│   │   │   ├── reports/page.tsx          # Reports
+│   │   │   ├── coin/[symbol]/page.tsx    # Coin detail
+│   │   │   ├── settings/page.tsx         # Settings
+│   │   │   └── system/                   # System pages
+│   │   │       ├── health/page.tsx
+│   │   │       ├── alerts/page.tsx
+│   │   │       ├── metrics/page.tsx
+│   │   │       └── data-quality/page.tsx
+│   │   ├── components/
+│   │   │   ├── dashboard/
+│   │   │   │   ├── shell.tsx             # Main layout + navigation
+│   │   │   │   ├── client-app.tsx        # Root client component
+│   │   │   │   ├── charts.tsx            # Recharts wrappers
+│   │   │   │   ├── primitives.tsx        # Shared UI components
+│   │   │   │   ├── hypothesis-gauge.tsx  # Signal strength gauge
+│   │   │   │   ├── rigor-board.tsx       # Per-coin rigor cards
+│   │   │   │   ├── report-card.tsx       # Research report card
+│   │   │   │   ├── overlay-chart.tsx     # Sentiment+price overlay
+│   │   │   │   ├── coin-selector.tsx     # Coin dropdown
+│   │   │   │   └── views/               # Page view components
+│   │   │   └── ui/                       # shadcn/ui components
+│   │   ├── lib/
+│   │   │   ├── api.ts                    # API client (fetch → localhost:8000)
+│   │   │   ├── hooks.ts                  # React Query hooks
+│   │   │   ├── types.ts                  # TypeScript interfaces
+│   │   │   ├── coins.ts                  # Static coin metadata
+│   │   │   └── utils.ts                  # Formatting utilities
+│   │   └── hooks/                        # Custom React hooks
+│   ├── .env.local                        # Frontend config
+│   ├── package.json                      # Node.js dependencies
+│   └── tailwind.config.ts                # Tailwind configuration
+
+================================================================================
+13. KEY DESIGN DECISIONS
+================================================================================
+
+1. READ-ONLY API: The FastAPI backend is almost entirely read-only. Data is
+   written only by scheduled scripts, never by API requests. This makes the
+   system safe to run without authentication.
+
+2. APPEND-ONLY ANALYSIS: analysis_results rows are never overwritten. Each
+   run appends a new row, preserving full history and enabling time-series
+   analysis of how conclusions change with more data.
+
+3. STATISTICAL RIGOR: The analysis engine uses Benjamini-Hochberg correction
+   (multiple comparison correction) and walk-forward out-of-sample validation.
+   A lag must survive BOTH checks to be reported as a real signal.
+
+4. DEDUPE EVERYWHERE: Ingestion checks existing post IDs before inserting.
+   Alerts are deduped (only one open alert per type). The unique constraints
+   in the DB are the final safety net.
+
+5. SIMPLE AGGREGATION: hourly_sentiment is rebuilt from scratch each cycle
+   (delete + recompute). This is idempotent and correct; revisit only if
+   data volume makes it slow.
+
+6. NO MOCK DATA: Every number in the dashboard comes from real database
+   queries. If the backend is unreachable, the dashboard shows loading/error
+   states — never fabricated data.
+
+================================================================================
+                          END OF ARCHITECTURE DOCUMENT
+================================================================================
