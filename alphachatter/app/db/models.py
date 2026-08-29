@@ -2,7 +2,7 @@
 
 Tables:
     raw_posts        - every scraped social post, deduplicated by source+post_id
-    price_candles    - OHLCV candles per coin per hour (Binance)
+    price_candles    - OHLCV candles per coin per hour (CoinGecko)
     sentiment_scores - per-post sentiment score from FinBERT
     hourly_sentiment - aggregated, volume-weighted sentiment per coin per hour
     analysis_results - append-only store of completed analyses (never overwritten)
@@ -102,6 +102,9 @@ class HourlySentiment(Base):
     mean_sentiment: Mapped[float] = mapped_column(Float)  # volume-weighted mean, -1..+1
     post_count: Mapped[int] = mapped_column(Integer)
     bullish_ratio: Mapped[float] = mapped_column(Float)  # fraction of posts labeled bullish
+    last_aggregated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class AnalysisResult(Base):

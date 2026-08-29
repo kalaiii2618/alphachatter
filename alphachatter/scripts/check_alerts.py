@@ -11,7 +11,7 @@ Alert conditions:
     - no aggregation for >2 hours      (hourly_sentiment)
     - no analysis for >2 days          (analysis_results)
     - database unreachable
-    - Binance unavailable
+    - CoinGecko unavailable
     - StockTwits unavailable
     - disk usage >90%
 
@@ -36,13 +36,13 @@ from app.monitoring.checks import (
     SENTIMENT_FRESH_ERROR_HOURS,
     AGGREGATION_FRESH_ERROR_HOURS,
     age_hours,
-    check_binance,
+    check_coingecko,
     check_database,
     check_disk,
     check_stocktwits,
     now_utc,
 )
-from app.monitoring.store import store_alert
+from app.monitoring.store import resolve_cleared_alerts, store_alert
 
 STALE_INGESTION_HOURS = 2
 STALE_SCORING_HOURS = 2
@@ -63,9 +63,9 @@ def evaluate_conditions() -> list[tuple[str, str, str]]:
     if db.status == "ERROR":
         alerts.append(("database_unreachable", "critical", db.message))
 
-    binance = check_binance()
-    if binance.status == "ERROR":
-        alerts.append(("binance_unavailable", "critical", binance.message))
+    coingecko = check_coingecko()
+    if coingecko.status == "ERROR":
+        alerts.append(("coingecko_unavailable", "critical", coingecko.message))
 
     stocktwits = check_stocktwits()
     if stocktwits.status == "ERROR":
@@ -142,9 +142,11 @@ def main() -> int:
     stored = 0
     suppressed = 0
 
-    if not triggered:
-        print(f"Alert check at {now_utc().isoformat()}: no conditions triggered. All healthy.")
-        return 0
+    active_types = {alert_type for alert_type, _, _ in triggered}
+    resolved = resolve_cleared_alerts(active_types)
+
+    if resolved > 0:
+        print(f"Auto-resolved {resolved} open alert(s) whose conditions cleared.")
 
     for alert_type, severity, message in triggered:
         if store_alert(alert_type, severity, message):
@@ -156,7 +158,7 @@ def main() -> int:
 
     print(
         f"Alert check done in {(time.perf_counter() - started) * 1000:.1f}ms: "
-        f"{stored} new, {suppressed} suppressed."
+        f"{stored} new, {suppressed} suppressed, {resolved} resolved."
     )
     return 0
 

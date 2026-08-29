@@ -13,6 +13,7 @@ these checks decide what to do with the results (print, store, alert).
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import os
 import re
 import shutil
 import subprocess
@@ -93,8 +94,8 @@ def _freshness_result(
     if latest is None:
         return CheckResult(
             component,
-            "ERROR",
-            f"{label}: no rows yet (never ran)",
+            "WARNING",
+            f"{label}: no rows yet (never ran - expected until first run)",
             (time.perf_counter() - started) * 1000,
         )
     age = age_hours(latest)
@@ -159,9 +160,9 @@ def _http_reachable(component: str, url: str, headers: dict | None = None) -> Ch
     )
 
 
-def check_binance() -> CheckResult:
-    settings = get_settings()
-    return _http_reachable("Binance", f"{settings.binance_base_url}/api/v3/time")
+def check_coingecko() -> CheckResult:
+    """CoinGecko API status (price data source; no key required)."""
+    return _http_reachable("CoinGecko", "https://api.coingecko.com/api/v3/ping")
 
 
 def check_stocktwits() -> CheckResult:
@@ -219,8 +220,20 @@ def _task_last_result(task_name: str) -> tuple[bool, str, str]:
 
 
 def check_scheduler() -> CheckResult:
-    """All AlphaChatter scheduled tasks exist and last exited cleanly."""
+    """All AlphaChatter scheduled tasks exist and last exited cleanly.
+
+    Windows-only check: schtasks does not exist on other platforms
+    (e.g. GitHub Actions Linux runners), so it is skipped there with an
+    explicit N/A status rather than a false ERROR.
+    """
     started = time.perf_counter()
+    if os.name != "nt":
+        return CheckResult(
+            "Scheduler",
+            "PASS",
+            "N/A on this platform (Windows Task Scheduler not present)",
+            (time.perf_counter() - started) * 1000,
+        )
     lines: list[str] = []
     failures = 0
     for name in SCHEDULED_TASKS:
@@ -291,14 +304,28 @@ def check_aggregation_freshness() -> CheckResult:
     session = get_session()
     try:
         newest = (
-            session.query(HourlySentiment).order_by(HourlySentiment.hour.desc()).first()
+            session.query(HourlySentiment)
+            .order_by(HourlySentiment.last_aggregated_at.desc())
+            .first()
         )
     finally:
         session.close()
+    latest = newest.last_aggregated_at if newest else None
+    if latest is None:
+        # Fallback: no last_aggregated_at set (pre-migration data).
+        # Use max(hour) as a degraded signal.
+        session = get_session()
+        try:
+            fallback = (
+                session.query(HourlySentiment).order_by(HourlySentiment.hour.desc()).first()
+            )
+        finally:
+            session.close()
+        latest = fallback.hour if fallback else None
     return _freshness_result(
         "Aggregation",
-        "latest hourly bucket",
-        newest.hour if newest else None,
+        "latest aggregation run",
+        latest,
         AGGREGATION_FRESH_WARN_HOURS,
         AGGREGATION_FRESH_ERROR_HOURS,
     )
@@ -326,7 +353,10 @@ def check_analysis_freshness() -> CheckResult:
 def check_disk() -> CheckResult:
     started = time.perf_counter()
     try:
-        usage = shutil.disk_usage(PROJECT_ROOT.anchor + "\\")
+        # Before: PROJECT_ROOT.anchor + "\\" produced "/\\" on Linux
+        # (anchor == "/"), which does not exist -> Errno 2. disk_usage()
+        # on the project dir resolves the enclosing volume on any platform.
+        usage = shutil.disk_usage(PROJECT_ROOT)
     except OSError as exc:
         return CheckResult(
             "Disk", "ERROR", f"usage query failed: {exc}", 0.0
@@ -396,7 +426,7 @@ def run_all_checks() -> list[CheckResult]:
     """Run every component check in dependency order and return results."""
     return [
         check_database(),
-        check_binance(),
+        check_coingecko(),
         check_stocktwits(),
         check_reddit(),
         check_scheduler(),

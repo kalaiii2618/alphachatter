@@ -33,9 +33,13 @@ def rebuild_hourly_sentiment(coins: list[str]) -> int:
     Simple/idempotent approach for V1: delete and rebuild rather than
     incrementally updating. Fine at this data volume; revisit if it becomes
     slow.
+
+    Returns the number of hourly_sentiment rows written.
+    Raises on any DB or query error (callers see a non-zero exit code).
     """
     session = get_session()
     rows_written = 0
+    now = datetime.now(timezone.utc)
 
     try:
         for coin in coins:
@@ -66,6 +70,7 @@ def rebuild_hourly_sentiment(coins: list[str]) -> int:
                         mean_sentiment=sum(scores) / len(scores),
                         post_count=len(entries),
                         bullish_ratio=bullish_count / len(entries),
+                        last_aggregated_at=now,
                     )
                 )
                 rows_written += 1

@@ -1,0 +1,463 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-geist);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
+  --color-null-signal: var(--null-signal);
+  --color-violet-accent: var(--violet-accent);
+  --color-gold-accent: var(--gold-accent);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* ---------------------------------------------------------------------------
+   ALPHA CHATTER v3 — "BIOLUMINESCENT ABYSS" design system
+   A premium quant-research terminal: ocean-trench teal ink, bioluminescent
+   aqua primary, ultraviolet + champagne-gold companions, aurora ambience,
+   lit-glass surfaces. Sea-glass paper in light mode.
+--------------------------------------------------------------------------- */
+
+:root {
+  --radius: 0.8rem;
+  --background: oklch(0.968 0.014 175);
+  --foreground: oklch(0.22 0.025 210);
+  --card: oklch(0.995 0.005 175);
+  --card-foreground: oklch(0.22 0.025 210);
+  --popover: oklch(0.995 0.005 175);
+  --popover-foreground: oklch(0.22 0.025 210);
+  --primary: oklch(0.53 0.125 172);
+  --primary-foreground: oklch(0.985 0.01 170);
+  --secondary: oklch(0.94 0.02 178);
+  --secondary-foreground: oklch(0.28 0.025 210);
+  --muted: oklch(0.935 0.018 178);
+  --muted-foreground: oklch(0.48 0.025 205);
+  --accent: oklch(0.92 0.035 175);
+  --accent-foreground: oklch(0.31 0.07 172);
+  --destructive: oklch(0.58 0.21 17);
+  --positive: oklch(0.54 0.135 172);
+  --warning: oklch(0.7 0.14 75);
+  --null-signal: oklch(0.55 0.02 220);
+  --violet-accent: oklch(0.52 0.19 300);
+  --gold-accent: oklch(0.68 0.12 85);
+  --border: oklch(0.885 0.02 180);
+  --input: oklch(0.885 0.02 180);
+  --ring: oklch(0.58 0.12 172);
+  --chart-1: oklch(0.58 0.14 172);
+  --chart-2: oklch(0.55 0.2 300);
+  --chart-3: oklch(0.72 0.14 80);
+  --chart-4: oklch(0.62 0.2 22);
+  --chart-5: oklch(0.62 0.12 210);
+  --sidebar: oklch(0.945 0.018 178);
+  --sidebar-foreground: oklch(0.26 0.025 210);
+  --sidebar-primary: oklch(0.53 0.125 172);
+  --sidebar-primary-foreground: oklch(0.985 0.01 170);
+  --sidebar-accent: oklch(0.905 0.04 175);
+  --sidebar-accent-foreground: oklch(0.3 0.06 172);
+  --sidebar-border: oklch(0.885 0.02 180);
+  --sidebar-ring: oklch(0.58 0.12 172);
+  --chart-grid: oklch(0.2 0.02 210 / 7%);
+  --chart-tick: oklch(0.5 0.025 205);
+  --sheen: linear-gradient(
+    165deg,
+    oklch(1 0 0 / 90%) 0%,
+    oklch(1 0 0 / 0%) 34%,
+    oklch(0 0 0 / 5%) 78%,
+    oklch(0 0 0 / 9%) 100%
+  );
+  --panel-shadow:
+    0 1px 2px oklch(0.2 0.03 210 / 5%),
+    0 12px 40px -18px oklch(0.2 0.04 210 / 16%);
+  --glow:
+    0 0 0 1px oklch(0.53 0.125 172 / 28%),
+    0 2px 12px oklch(0.53 0.125 172 / 18%),
+    0 18px 48px -16px oklch(0.53 0.125 172 / 30%);
+}
+
+.dark {
+  --background: oklch(0.157 0.03 205);
+  --foreground: oklch(0.955 0.012 185);
+  --card: oklch(0.192 0.034 203);
+  --card-foreground: oklch(0.955 0.012 185);
+  --popover: oklch(0.208 0.036 202);
+  --popover-foreground: oklch(0.955 0.012 185);
+  --primary: oklch(0.845 0.155 172);
+  --primary-foreground: oklch(0.16 0.045 175);
+  --secondary: oklch(0.238 0.036 202);
+  --secondary-foreground: oklch(0.935 0.012 185);
+  --muted: oklch(0.235 0.034 202);
+  --muted-foreground: oklch(0.7 0.03 190);
+  --accent: oklch(0.272 0.05 185);
+  --accent-foreground: oklch(0.9 0.07 178);
+  --destructive: oklch(0.67 0.2 22);
+  --positive: oklch(0.82 0.15 172);
+  --warning: oklch(0.84 0.135 85);
+  --null-signal: oklch(0.62 0.025 210);
+  --violet-accent: oklch(0.72 0.165 300);
+  --gold-accent: oklch(0.85 0.125 88);
+  --border: oklch(1 0 0 / 9.5%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.845 0.155 172 / 55%);
+  --chart-1: oklch(0.81 0.15 172);
+  --chart-2: oklch(0.72 0.165 300);
+  --chart-3: oklch(0.84 0.13 86);
+  --chart-4: oklch(0.7 0.19 22);
+  --chart-5: oklch(0.76 0.12 210);
+  --sidebar: oklch(0.176 0.032 204);
+  --sidebar-foreground: oklch(0.925 0.012 185);
+  --sidebar-primary: oklch(0.845 0.155 172);
+  --sidebar-primary-foreground: oklch(0.16 0.045 175);
+  --sidebar-accent: oklch(0.268 0.05 185);
+  --sidebar-accent-foreground: oklch(0.905 0.07 178);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.845 0.155 172 / 55%);
+  --chart-grid: oklch(1 0 0 / 6.5%);
+  --chart-tick: oklch(0.68 0.03 190);
+  --sheen: linear-gradient(
+    165deg,
+    oklch(1 0 0 / 13%) 0%,
+    oklch(1 0 0 / 2.5%) 30%,
+    oklch(1 0 0 / 0%) 62%,
+    oklch(1 0 0 / 6%) 100%
+  );
+  --panel-shadow:
+    0 1px 0 oklch(1 0 0 / 4%) inset,
+    0 24px 60px -28px oklch(0 0 0 / 60%),
+    0 6px 20px -10px oklch(0 0 0 / 35%);
+  --glow:
+    0 0 0 1px oklch(0.845 0.155 172 / 32%),
+    0 0 24px oklch(0.845 0.155 172 / 14%),
+    0 20px 56px -20px oklch(0.845 0.155 172 / 26%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    letter-spacing: -0.011em;
+  }
+  /* Aurora ambience — intentionally STATIC.
+     Any continuous full-viewport animation — even pure transform — keeps the
+     GPU compositing 60 frames/sec forever and makes everything feel heavy.
+     A frozen aurora looks identical at rest and costs zero per-frame work. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -28%;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      radial-gradient(1100px 540px at 62% 26%, oklch(0.62 0.19 300 / 10%), transparent 62%),
+      radial-gradient(950px 520px at 32% 22%, oklch(0.78 0.14 175 / 12%), transparent 58%),
+      radial-gradient(1400px 800px at 50% 78%, oklch(0.7 0.12 215 / 9%), transparent 62%),
+      var(--background);
+  }
+  .dark body::before {
+    background:
+      radial-gradient(1100px 540px at 62% 26%, oklch(0.58 0.21 300 / 16%), transparent 62%),
+      radial-gradient(950px 520px at 32% 22%, oklch(0.78 0.16 178 / 14%), transparent 58%),
+      radial-gradient(1400px 800px at 50% 78%, oklch(0.62 0.13 215 / 11%), transparent 62%),
+      var(--background);
+  }
+  /* Fine dot texture + cinematic film grain, fading towards the bottom */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(
+        color-mix(in oklch, var(--foreground) 5.5%, transparent) 1px,
+        transparent 1.2px
+      ),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-size: 24px 24px, 160px 160px;
+    mask-image: linear-gradient(to bottom, oklch(0 0 0 / 90%), transparent 55%);
+    -webkit-mask-image: linear-gradient(to bottom, oklch(0 0 0 / 90%), transparent 55%);
+  }
+  /* NOTE: no mix-blend-mode here — a full-viewport blend layer forces the
+     whole page through an extra compositing pass every frame. Opacity only. */
+  ::selection {
+    background: oklch(0.82 0.15 172 / 30%);
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 16%, transparent);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--foreground) 30%, transparent);
+  }
+}
+
+@layer utilities {
+  /* Lit-glass surface: sheen border + deep panel shadow */
+  /* Perf-critical: NO backdrop-filter. The aurora behind animates, so any
+     backdrop-blur would re-sample + re-blur every panel every single frame.
+     A nearly-opaque fill keeps the lit-glass look at zero compositing cost. */
+  .glass-panel {
+    position: relative;
+    background: color-mix(in oklch, var(--card) 94%, transparent);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 6px);
+    box-shadow: var(--panel-shadow);
+    transition:
+      border-color 0.2s ease,
+      transform 0.25s ease;
+  }
+  .glass-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--sheen);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  /* NOTE: no will-change here. Promoting every panel to its own GPU layer
+     burns memory + compositing time across the whole page. The browser
+     promotes automatically for the duration of the hover transform. */
+  .glass-panel-hover:hover {
+    border-color: color-mix(in oklch, var(--primary) 42%, var(--border));
+    box-shadow: var(--glow), var(--panel-shadow);
+    transform: translateY(-2px);
+  }
+  /* Diagonal light sweep across the panel on hover — TRANSFORM-based.
+     (Animating background-position repaints every frame; translating a
+     pseudo-element is GPU-composited.) Runs only while hovering, then the
+     layer goes back to sleep. */
+  .glass-panel-hover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 42%,
+      oklch(1 0 0 / 0.05) 47%,
+      oklch(1 0 0 / 0.13) 50%,
+      oklch(1 0 0 / 0.05) 53%,
+      transparent 58%
+    );
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .glass-panel-hover:hover::after {
+      opacity: 1;
+      animation: shine-sweep 0.9s cubic-bezier(0.33, 1, 0.68, 1) forwards;
+    }
+  }
+  @keyframes shine-sweep {
+    from { transform: translate3d(-120%, 0, 0); }
+    to   { transform: translate3d(120%, 0, 0); }
+  }
+
+  .text-gradient {
+    background: linear-gradient(
+      100deg,
+      oklch(0.8 0.15 172) 5%,
+      oklch(0.82 0.12 205) 45%,
+      oklch(0.74 0.16 300) 95%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .text-gradient-gold {
+    background: linear-gradient(100deg, oklch(0.86 0.12 92), oklch(0.8 0.14 75));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Static prismatic gradient text — frozen by design (a travelling
+     background-position repaints every single frame; not worth it). */
+  .text-shimmer {
+    background: linear-gradient(
+      100deg,
+      oklch(0.8 0.15 172) 0%,
+      oklch(0.82 0.12 205) 28%,
+      oklch(0.78 0.17 300) 50%,
+      oklch(0.82 0.12 205) 72%,
+      oklch(0.8 0.15 172) 100%
+    );
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Light-beam ring — frozen comet gradient. Deliberately static: an
+     always-running opacity breathe keeps the layer awake forever. */
+  .beam-border {
+    position: relative;
+  }
+  .beam-border::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(
+      from 210deg,
+      transparent 0deg 250deg,
+      oklch(0.845 0.155 172 / 0.08) 268deg,
+      oklch(0.845 0.155 172 / 0.7) 300deg,
+      oklch(0.78 0.17 300 / 0.85) 330deg,
+      oklch(0.845 0.155 172 / 0.12) 344deg,
+      transparent 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* Static luminous hairline under the topbar — frozen gradient, zero motion */
+  .beam-line {
+    position: relative;
+    overflow: hidden;
+  }
+  .beam-line::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      oklch(0.845 0.155 172 / 0.4) 22%,
+      oklch(0.78 0.17 300 / 0.6) 50%,
+      oklch(0.845 0.155 172 / 0.4) 78%,
+      transparent 100%
+    );
+  }
+
+  /* Staggered entrance: add .rise to children, .stagger to the parent */
+  @media (prefers-reduced-motion: no-preference) {
+    .rise {
+      animation: rise-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .stagger > .rise:nth-child(2)  { animation-delay: 60ms; }
+    .stagger > .rise:nth-child(3)  { animation-delay: 120ms; }
+    .stagger > .rise:nth-child(4)  { animation-delay: 180ms; }
+    .stagger > .rise:nth-child(5)  { animation-delay: 240ms; }
+    .stagger > .rise:nth-child(6)  { animation-delay: 300ms; }
+    .stagger > .rise:nth-child(7)  { animation-delay: 360ms; }
+    .stagger > .rise:nth-child(8)  { animation-delay: 420ms; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(14px) scale(0.985); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .numeric {
+    font-family: var(--font-geist-mono), monospace;
+    font-feature-settings: "tnum", "zero";
+    letter-spacing: -0.02em;
+  }
+
+  /* Display weight for headings — same Geist family, heavier voice */
+  .font-display {
+    letter-spacing: -0.02em;
+  }
+
+  /* Hairline gradient rule used under section headers */
+  .hairline {
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklch, var(--primary) 55%, transparent),
+      color-mix(in oklch, var(--violet-accent) 30%, transparent) 42%,
+      transparent 92%
+    );
+  }
+
+  /* Live-status dot — static neon halo (a pulsing ring animates forever;
+     a glowing dot reads just as "live" at zero cost). */
+  .dot-live {
+    box-shadow:
+      0 0 0 2.5px color-mix(in oklch, currentColor 22%, transparent),
+      0 0 8px color-mix(in oklch, currentColor 55%, transparent);
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  /* Accessibility + perf: kill every animation for users who opt out */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

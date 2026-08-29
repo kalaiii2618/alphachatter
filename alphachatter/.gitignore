@@ -26,6 +26,7 @@ reports/*
 !reports/performance.md
 
 # ===== Test / tooling caches =====
+.hf-cache/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

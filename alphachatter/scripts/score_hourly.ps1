@@ -7,6 +7,11 @@
 Set-Location "D:\AlphaChatter\alphachatter"
 $ErrorActionPreference = "Continue"
 
+# HF cache lives under D:\AI\Models\HuggingFace (user-level env var that
+# scheduled tasks running as S4U/SYSTEM do not inherit). Pin it explicitly.
+$env:HF_HOME = "D:\AI\Models\HuggingFace"
+$env:TRANSFORMERS_CACHE = "D:\AI\Models\HuggingFace"
+
 $logDir = Join-Path (Get-Location) "logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir ("scoring_" + (Get-Date -Format "yyyy-MM-dd") + ".log")
