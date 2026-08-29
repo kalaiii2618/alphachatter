@@ -102,6 +102,9 @@ class HourlySentiment(Base):
     mean_sentiment: Mapped[float] = mapped_column(Float)  # volume-weighted mean, -1..+1
     post_count: Mapped[int] = mapped_column(Integer)
     bullish_ratio: Mapped[float] = mapped_column(Float)  # fraction of posts labeled bullish
+    last_aggregated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class AnalysisResult(Base):

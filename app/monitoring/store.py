@@ -132,3 +132,25 @@ def store_alert(alert_type: str, severity: str, message: str) -> bool:
         return True
     finally:
         session.close()
+
+
+def resolve_cleared_alerts(active_alert_types: set[str]) -> int:
+    """Mark is_open=False for any open alert whose alert_type is no longer active."""
+    session = get_session()
+    try:
+        open_alerts = (
+            session.query(SystemAlert)
+            .filter_by(is_open=True)
+            .all()
+        )
+        resolved_count = 0
+        for alert in open_alerts:
+            if alert.alert_type not in active_alert_types:
+                alert.is_open = False
+                resolved_count += 1
+        if resolved_count > 0:
+            session.commit()
+        return resolved_count
+    finally:
+        session.close()
+

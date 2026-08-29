@@ -304,14 +304,28 @@ def check_aggregation_freshness() -> CheckResult:
     session = get_session()
     try:
         newest = (
-            session.query(HourlySentiment).order_by(HourlySentiment.hour.desc()).first()
+            session.query(HourlySentiment)
+            .order_by(HourlySentiment.last_aggregated_at.desc())
+            .first()
         )
     finally:
         session.close()
+    latest = newest.last_aggregated_at if newest else None
+    if latest is None:
+        # Fallback: no last_aggregated_at set (pre-migration data).
+        # Use max(hour) as a degraded signal.
+        session = get_session()
+        try:
+            fallback = (
+                session.query(HourlySentiment).order_by(HourlySentiment.hour.desc()).first()
+            )
+        finally:
+            session.close()
+        latest = fallback.hour if fallback else None
     return _freshness_result(
         "Aggregation",
-        "latest hourly bucket",
-        newest.hour if newest else None,
+        "latest aggregation run",
+        latest,
         AGGREGATION_FRESH_WARN_HOURS,
         AGGREGATION_FRESH_ERROR_HOURS,
     )
