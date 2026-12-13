@@ -1,0 +1,954 @@
+================================================================================
+         ALPHACHATTER DASHBOARD - COMPLETE COMPONENT & ARCHITECTURE REFERENCE
+                              (For Redesign)
+================================================================================
+
+Generated: 28 Aug 2026
+Framework: Next.js 15.5 (App Router, Turbopack), React 19.1, TypeScript 5
+Styling:   Tailwind CSS v4 + shadcn/ui v4 (built on @base-ui/react primitives)
+Charts:    Recharts v3
+Data:      TanStack React Query v5 (read-only from Python/FastAPI backend)
+Theme:     next-themes (light/dark, Vercel-inspired, blue primary #0070f3)
+Font:      Geist Sans (body) + Geist Mono (data/metrics)
+UI Lib:    shadcn/ui v4 components using @base-ui/react unstyled primitives
+Key Style: glass-panel CSS class (white bg + border), sharp corners (radius: 0px)
+
+================================================================================
+                         1. ROUTE STRUCTURE
+================================================================================
+
+/                               -> (dashboard)/page.tsx           [Overview]
+/analysis                       -> (dashboard)/analysis/page.tsx  [Analysis History]
+/reports                        -> (dashboard)/reports/page.tsx    [Reports]
+/settings                       -> (dashboard)/settings/page.tsx   [Settings]
+/system/health                  -> (dashboard)/system/health/page.tsx
+/system/metrics                 -> (dashboard)/system/metrics/page.tsx
+/system/alerts                  -> (dashboard)/system/alerts/page.tsx
+/system/data-quality            -> (dashboard)/system/data-quality/page.tsx
+/coin/[symbol]                  -> (dashboard)/coin/[symbol]/page.tsx  [Coin Detail]
+* (404)                         -> app/not-found.tsx
+
+All pages are "use client" components. No SSR except layouts.
+Coin list is hardcoded: BTC, ETH, SOL, XRP, DOGE
+
+================================================================================
+                      2. ROOT LAYOUT (app/layout.tsx)
+================================================================================
+
+Lines: 37
+Imports: Metadata from next, Geist/Geist_Mono from next/font/google,
+         globals.css, Providers from ./providers
+
+Structure:
+  <html lang="en" className="light">
+    <body className="Geist fonts, bg-background text-foreground antialiased">
+      <Providers>{children}</Providers>
+    </body>
+  </html>
+
+================================================================================
+                     3. PROVIDERS (app/providers.tsx)
+================================================================================
+
+Lines: 31
+Exports: Providers (named)
+
+Wraps:
+  <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+    <QueryClientProvider client={queryClient}>
+      {children}
+    </QueryClientProvider>
+  </ThemeProvider>
+
+QueryClient config: staleTime 15s, retry 1
+
+================================================================================
+                  4. DASHBOARD LAYOUT (app/(dashboard)/layout.tsx)
+================================================================================
+
+Lines: 5
+Just wraps children in <DashboardLayout> component.
+
+================================================================================
+                   5. GLOBALS CSS (app/globals.css)
+================================================================================
+
+Lines: 114
+Theme: Light Vercel theme (primary: #0070f3, radius: 0px, rounded-none)
+Custom colors: positive, warning, null-signal
+Custom scrollbar: 4px width, transparent track
+Custom classes: .glass-panel (white bg + border), active sidebar styles
+CSS variables: 30+ custom properties for backgrounds, foregrounds, sidebar colors
+
+================================================================================
+                         6. ALL COMPONENTS
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1 dashboard-layout.tsx (21 lines)
+--------------------------------------------------------------------------------
+Exports: DashboardLayout (named)
+Props: { children: React.ReactNode }
+
+JSX:
+  <SidebarProvider>
+    <AppSidebar />
+    <SidebarInset>
+      <TopNav />
+      <main className="max-w-[1400px] p-6">{children}</main>
+    </SidebarInset>
+  </SidebarProvider>
+
+--------------------------------------------------------------------------------
+6.2 app-sidebar.tsx (190 lines)
+--------------------------------------------------------------------------------
+Exports: AppSidebar (named)
+State: open (boolean - Controls collapsible Markets section)
+useEffect: Opens Markets when active coin is in URL
+
+Structure:
+  Sidebar header:
+    - Logo (alpha symbol)
+    - "AlphaChatter"
+    - "Research v2.0" subtitle
+
+  Sidebar content sections:
+    MAIN:
+      - Overview (Home icon) -> /
+      - Markets (collapsible accordion):
+          BTC -> /coin/BTC
+          ETH -> /coin/ETH
+          SOL -> /coin/SOL
+          XRP -> /coin/XRP
+          DOGE -> /coin/DOGE
+      - Analysis (BarChart3 icon) -> /analysis
+      - Reports (FileText icon) -> /reports
+
+    SYSTEM:
+      - System Health (HeartPulse icon) -> /system/health
+      - Pipeline Metrics (TrendingUp icon) -> /system/metrics
+      - Alerts (Bell icon) -> /system/alerts
+      - Data Quality (ShieldCheck icon) -> /system/data-quality
+
+    FOOTER:
+      - Settings (Settings icon) -> /settings
+
+  SidebarRail (bottom edge rail for quick navigation)
+
+--------------------------------------------------------------------------------
+6.3 top-nav.tsx (98 lines)
+--------------------------------------------------------------------------------
+Exports: TopNav (named)
+Custom hook: useClock() - returns current Date, updates every second
+State: mounted (boolean), refreshing (boolean)
+
+JSX:
+  Sticky header bar containing:
+    - SidebarTrigger (hamburger button)
+    - Brand name "AlphaChatter"
+    - Live clock display (HH:MM:SS format)
+    - API status indicator (ONLINE = green dot, OFFLINE = red dot)
+    - Refresh button (calls useRefresh)
+    - Theme toggle button (sun/moon icon)
+
+API status check: useSystemHealth(1) with 5s refetchInterval
+
+--------------------------------------------------------------------------------
+6.4 stat-card.tsx (63 lines)
+--------------------------------------------------------------------------------
+Exports: StatCard (named)
+Interface: StatCardProps { title, value (ReactNode), subtitle?, icon?, accent?, loading? }
+
+Props:
+  - title: string (card label)
+  - value: ReactNode (main number/text)
+  - subtitle?: string (secondary text)
+  - icon?: LucideIcon component (rendered as badge)
+  - accent?: "positive" | "negative" | "warning" | "primary" | "muted"
+  - loading?: boolean (shows Loader2 spinner instead of value)
+
+JSX:
+  <div className="glass-panel p-4">
+    <div className="header row with title + icon badge">
+    <div className="value (or Loader2 spinner)">
+    <div className="subtitle">
+  </div>
+
+--------------------------------------------------------------------------------
+6.5 chart-card.tsx (38 lines)
+--------------------------------------------------------------------------------
+Exports: ChartCard (named)
+Interface: ChartCardProps { title, subtitle?, children, action?, className?, contentClassName? }
+
+JSX:
+  <div className="glass-panel p-4">
+    <div className="header with title + subtitle + action button">
+    <div className="content area with children">
+  </div>
+
+--------------------------------------------------------------------------------
+6.6 empty-state.tsx (65 lines)
+--------------------------------------------------------------------------------
+Exports: EmptyState (named), ErrorCard (named)
+
+EmptyStateProps: { title, description?, className?, children? }
+JSX:
+  <div className="dashed border container">
+    <AlertCircle icon />
+    <title>
+    <description>
+    {children}  <!-- optional action buttons -->
+  </div>
+
+ErrorCardProps: { title?, message?, onRetry?, className? }
+JSX:
+  <div className="red border container">
+    <AlertTriangle icon />
+    <title>
+    <message>
+    <Button onClick={onRetry}>Retry</Button>
+  </div>
+
+--------------------------------------------------------------------------------
+6.7 loading-skeleton.tsx (39 lines)
+--------------------------------------------------------------------------------
+Exports: ChartSkeleton, CardSkeleton, TableSkeleton (all named)
+
+ChartSkeleton: glass-panel with skeleton title lines + full-height skeleton chart
+CardSkeleton: glass-panel with skeleton label + value
+TableSkeleton: N rows of full-width skeleton bars (default rows=5)
+
+--------------------------------------------------------------------------------
+6.8 health-badge.tsx (46 lines)
+--------------------------------------------------------------------------------
+Exports: HealthBadge (named)
+Props: { status: HealthStatus | string, showDot?, className? }
+
+Status colors:
+  PASS -> green
+  WARNING -> yellow
+  ERROR -> red
+
+JSX: Badge with colored dot + status text
+
+--------------------------------------------------------------------------------
+6.9 metric-card.tsx (34 lines)
+--------------------------------------------------------------------------------
+Exports: MetricCard (named)
+Interface: MetricCardProps { label, value (ReactNode), hint?, tone? }
+
+Tones: "positive" (green) | "negative" (red) | "warning" (yellow) | "neutral" (gray)
+
+JSX:
+  <Card>
+    <label className="uppercase text-xs text-muted-foreground">
+    <value className="bold, toned color">
+    <hint className="text-xs text-muted-foreground">
+  </Card>
+
+--------------------------------------------------------------------------------
+6.10 report-card.tsx (110 lines)
+--------------------------------------------------------------------------------
+Exports: ReportCard (named)
+Interface: ReportCardProps { result: AnalysisResult, onDownload?, preview? }
+
+JSX:
+  <div className="glass-panel">
+    Header: coin badge + HealthBadge + export dropdown (JSON/CSV/MD)
+    6 metric tiles:
+      - Correlation (Pearson r)
+      - Optimal Lag
+      - Granger p-value
+      - Walk-forward score
+      - Signal strength
+      - Confidence
+    Optional: summary preview (pre tag, monospace)
+  </div>
+
+--------------------------------------------------------------------------------
+6.11 coin-selector.tsx (52 lines)
+--------------------------------------------------------------------------------
+Exports: CoinSelector (named)
+Props: { value?, onValueChange? }
+
+JSX: Select dropdown with coins: BTC (Bitcoin), ETH (Ethereum), SOL (Solana),
+     XRP (XRP), DOGE (Dogecoin)
+
+--------------------------------------------------------------------------------
+6.12 chart-primitives.tsx (128 lines)
+--------------------------------------------------------------------------------
+Exports: ScoreChart, ClusterBarChart, SentimentBarChart, DistributionChart
+
+ScoreChart: Area chart with gradient fill, domain [-1, 1]
+ClusterBarChart: Grouped bar chart with two data keys
+SentimentBarChart: Bar chart with conditional coloring (green > 0.1, red < -0.1, gray neutral)
+DistributionChart: Horizontal bar chart with custom colors
+
+All use Recharts ResponsiveContainer. Tooltip bg: #08090C.
+
+--------------------------------------------------------------------------------
+6.13 sentiment-price-overlay.tsx (89 lines)
+--------------------------------------------------------------------------------
+Exports: SentimentPriceOverlay (named)
+Props: { data: OverlayResponse | undefined, loading: boolean }
+
+JSX:
+  <ComposedChart width="100%" height={320}>
+    Dual Y-axes:
+      Left: Price (USD formatted)
+      Right: Sentiment (-1 to 1)
+    <Area> for price (blue gradient fill)
+    <Line> for sentiment (orange line)
+    Custom tooltip showing both values
+  </ComposedChart>
+
+--------------------------------------------------------------------------------
+6.14 per-coin-rigor-board.tsx (185 lines)
+--------------------------------------------------------------------------------
+Exports: PerCoinRigorBoard (named)
+Interface: PerCoinRigorBoardProps { results: AnalysisResult[], loading: boolean }
+State: selectedCoin (string, default "BTC")
+
+JSX:
+  12-col grid layout:
+    Left (7 cols): <HypothesisGauge> for selected coin
+    Right (5 cols):
+      - Cohort status banner (colored bar)
+      - Clickable asset list:
+          Each coin shows:
+            - Symbol (link to /coin/[symbol])
+            - Signal status (replicated/not)
+            - Correlation value
+            - p-value
+
+--------------------------------------------------------------------------------
+6.15 hypothesis-gauge.tsx (176 lines)
+--------------------------------------------------------------------------------
+Exports: HypothesisGauge (named)
+Interface: HypothesisGaugeProps {
+  coin, sampleSize?, bestLag?, correlationPValue?,
+  grangerPValue?, walkForwardScore?, signalStrength?,
+  confidence?, className?, compact?
+}
+
+FULL MODE JSX:
+  <div className="glass-panel">
+    Header: coin badge + "Signal Replicated" / "Null Preserved" status
+    Hero metric: Granger p-value (4xl text, colored by significance)
+    3-stage pipeline cards:
+      1. Granger Test (p-value display)
+      2. BH FDR Correction (adjusted p-value)
+      3. Out-of-Sample Test (walk-forward score)
+    Progress bar showing overall pipeline status
+  </div>
+
+COMPACT MODE JSX:
+  Inline badge with coin name + status
+
+--------------------------------------------------------------------------------
+6.16 growth-chart.tsx (69 lines)
+--------------------------------------------------------------------------------
+Exports: GrowthChart (named)
+Props: { rows, keyName, color }
+
+JSX:
+  <AreaChart with gradient fill>
+    Filters data by numeric keyName
+    XAxis: date labels
+    YAxis: numeric values
+  </AreaChart>
+
+================================================================================
+                         7. UI COMPONENTS (shadcn/ui)
+================================================================================
+
+All in components/ui/ directory. All use data-slot attributes.
+
+button.tsx (58 lines)
+  Exports: Button, buttonVariants
+  Based on: @base-ui/react/button + cva
+  Variants: default, destructive, outline, secondary, ghost, link
+  Sizes: default, sm, lg, icon
+
+card.tsx (103 lines)
+  Exports: Card, CardHeader, CardFooter, CardTitle, CardAction,
+           CardDescription, CardContent
+  Based on: Plain React divs
+
+badge.tsx (52 lines)
+  Exports: Badge, badgeVariants
+  Based on: @base-ui/react useRender + cva
+  Variants: default, secondary, destructive, outline
+
+table.tsx (116 lines)
+  Exports: Table, TableHeader, TableBody, TableFooter, TableHead,
+           TableRow, TableCell, TableCaption
+  Based on: Plain HTML table elements
+
+sidebar.tsx (720 lines)
+  Exports: Sidebar, SidebarContent, SidebarFooter, SidebarGroup,
+           SidebarGroupAction, SidebarGroupContent, SidebarGroupLabel,
+           SidebarHeader, SidebarInput, SidebarInset, SidebarMenu,
+           SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton,
+           SidebarMenuItem, SidebarMenuSkeleton, SidebarMenuSub,
+           SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider,
+           SidebarRail, SidebarSeparator, SidebarTrigger, useSidebar
+  Based on: Custom shadcn sidebar
+
+select.tsx (203 lines)
+  Exports: Select, SelectContent, SelectGroup, SelectItem, SelectLabel,
+           SelectScrollDownButton, SelectScrollUpButton, SelectSeparator,
+           SelectTrigger, SelectValue
+  Based on: @base-ui/react/select
+
+dialog.tsx (160 lines)
+  Exports: Dialog, DialogClose, DialogContent, DialogDescription,
+           DialogFooter, DialogHeader, DialogOverlay, DialogPortal,
+           DialogTitle, DialogTrigger
+  Based on: @base-ui/react/dialog
+
+dropdown-menu.tsx (268 lines)
+  Exports: DropdownMenu, DropdownMenuPortal, DropdownMenuTrigger,
+           DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel,
+           DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuRadioGroup,
+           DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut,
+           DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent
+  Based on: @base-ui/react/menu
+
+tooltip.tsx (66 lines)
+  Exports: Tooltip, TooltipTrigger, TooltipContent, TooltipProvider
+  Based on: @base-ui/react/tooltip
+
+tabs.tsx (82 lines)
+  Exports: Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants
+  Based on: @base-ui/react/tabs + cva
+
+switch.tsx (32 lines)
+  Exports: Switch
+  Based on: @base-ui/react/switch
+
+skeleton.tsx (13 lines)
+  Exports: Skeleton
+  Based on: Plain div + animate-pulse
+
+sheet.tsx (138 lines)
+  Exports: Sheet, SheetTrigger, SheetClose, SheetContent, SheetHeader,
+           SheetFooter, SheetTitle, SheetDescription
+  Based on: @base-ui/react/dialog
+
+separator.tsx (25 lines)
+  Exports: Separator
+  Based on: @base-ui/react/separator
+
+scroll-area.tsx (55 lines)
+  Exports: ScrollArea, ScrollBar
+  Based on: @base-ui/react/scroll-area
+
+progress.tsx (83 lines)
+  Exports: Progress, ProgressTrack, ProgressIndicator, ProgressLabel,
+           ProgressValue
+  Based on: @base-ui/react/progress
+
+input.tsx (20 lines)
+  Exports: Input
+  Based on: @base-ui/react/input
+
+collapsible.tsx (21 lines)
+  Exports: Collapsible, CollapsibleTrigger, CollapsibleContent
+  Based on: @base-ui/react/collapsible
+
+accordion.tsx (72 lines)
+  Exports: Accordion, AccordionItem, AccordionTrigger, AccordionContent
+  Based on: @base-ui/react/accordion
+
+================================================================================
+                         8. PAGES (Detailed)
+================================================================================
+
+--------------------------------------------------------------------------------
+8.1 OVERVIEW PAGE (app/(dashboard)/page.tsx) - 259 lines
+--------------------------------------------------------------------------------
+This is the main dashboard landing page.
+
+Imports: useMemo, dynamic (next/dynamic), Link, 8 lucide icons,
+  StatCard, ChartCard, EmptyState, ChartSkeleton, SentimentPriceOverlay,
+  SentimentBarChart, DistributionChart, PerCoinRigorBoard, Table components,
+  Button, 6 hooks from lib/hooks, 5 utils, types
+
+Hooks used:
+  - useCoins()
+  - useSystemMetrics(5)
+  - useSystemHealth(200)
+  - useSystemAlerts(5)
+  - useAnalysisLatest()
+  - useOverlay(primaryCoin, 168)  // primaryCoin = "BTC", 168 hours = 7 days
+
+useMemo derivations (5):
+  - healthComponents: Maps health checks to HealthBadge components
+  - statusCounts: Counts PASS/WARNING/ERROR from health checks
+  - sentimentData: Transforms analysis results for bar chart
+  - distribution: Computes sentiment distribution for pie chart
+
+JSX Structure (top to bottom):
+  1. Header: "Overview" title + pipeline status badge (Running/Error)
+  2. <PerCoinRigorBoard> - Flagship section showing all coins' hypothesis status
+  3. 2-column grid:
+     Left: Ingestion cluster (3 StatCards):
+       - Raw Posts (total count)
+       - Sentiment Posts (count with sentiment)
+       - Analysis Results (count of analyses)
+     Right: System health cluster (3 StatCards):
+       - Passing checks (green)
+       - Warnings (yellow)
+       - Errors (red)
+  4. 3-column grid:
+     Left 2 cols: <SentimentBarChart> showing sentiment per coin
+     Right 1 col: <DistributionChart> showing sentiment distribution
+  5. <SentimentPriceOverlay> - Full width, BTC price vs sentiment chart
+  6. Analysis table:
+     - Columns: Coin, Signal, Correlation, Lag, Granger p, Status, Time
+     - Each coin links to /coin/[symbol]
+
+--------------------------------------------------------------------------------
+8.2 ANALYSIS HISTORY PAGE (app/(dashboard)/analysis/page.tsx) - 149 lines
+--------------------------------------------------------------------------------
+Shows past analysis results with filtering.
+
+Imports: useMemo, useState, Calendar icon, ReportCard, EmptyState,
+  CardSkeleton, Select components, Button, Badge, useAnalysisHistory
+
+State: coin (string), confidence (string), strength (string),
+       expanded (Set<string>)
+
+useMemo: filtered - filters results by confidence and strength
+
+JSX:
+  Filter bar:
+    - Coin selector (All / BTC / ETH / SOL / XRP / DOGE)
+    - Confidence filter (All / High / Medium / Low)
+    - Strength filter (All / Strong / Moderate / Weak)
+    - Badge showing count of filtered results
+
+  Results list:
+    - Map of <ReportCard> components
+    - Expand/collapse toggle for each card
+
+--------------------------------------------------------------------------------
+8.3 REPORTS PAGE (app/(dashboard)/reports/page.tsx) - 165 lines
+--------------------------------------------------------------------------------
+Shows analysis reports with download/preview capabilities.
+
+Imports: useMemo, useState, 5 lucide icons, Button, Card components,
+  Badge, EmptyState, CardSkeleton, Dialog components, HealthBadge,
+  useAnalysisLatest, 5 utils
+
+State: preview (AnalysisResult | null)
+
+useMemo: results - derived from useAnalysisLatest
+
+JSX:
+  Grid of report cards, each with:
+    - Coin badge
+    - HealthBadge (PASS/WARNING/ERROR)
+    - Download buttons: JSON, CSV, MD
+    - Preview button (opens Dialog)
+
+  PreviewDialog component:
+    - Full analysis JSON displayed in monospace
+    - Download as JSON button
+
+--------------------------------------------------------------------------------
+8.4 SETTINGS PAGE (app/(dashboard)/settings/page.tsx) - 132 lines
+--------------------------------------------------------------------------------
+App settings and configuration display.
+
+Imports: useEffect, useState, Card components, Button, Separator,
+  Badge, useTheme, API_BASE_URL, useCoins, useRefresh, Loader2
+
+State: mounted (boolean), refreshing (boolean)
+
+JSX:
+  Theme section:
+    - "Dark" button -> setTheme("dark")
+    - "Light" button -> setTheme("light")
+
+  API section:
+    - Display API base URL (read-only)
+
+  Tracked Coins section:
+    - Badge for each coin (BTC, ETH, SOL, XRP, DOGE)
+
+  Actions section:
+    - Refresh Data button (calls useRefresh, shows loading spinner)
+
+  About section:
+    - "AlphaChatter Research Dashboard v2.0"
+
+--------------------------------------------------------------------------------
+8.5 SYSTEM HEALTH PAGE (app/(dashboard)/system/health/page.tsx) - 188 lines
+--------------------------------------------------------------------------------
+Shows system health check results.
+
+Imports: useMemo, 3 lucide icons, Card components, HealthBadge, StatCard,
+  EmptyState/ErrorCard, CardSkeleton, useSystemHealth, 2 utils
+
+useMemo derivations (3):
+  - checks: Latest health check results
+  - counts: PASS/WARNING/ERROR counts
+  - recentErrors: Last 10 error-level checks
+
+JSX:
+  5 StatCards:
+    - Passing (green)
+    - Warnings (yellow)
+    - Errors (red)
+    - Last Run (timestamp)
+    - Total Checks (count)
+
+  3-column grid of health check cards:
+    Each card shows:
+      - Check name
+      - HealthBadge (PASS/WARNING/ERROR)
+      - Timestamp
+
+  Recent Errors card:
+    - List of last 10 errors with timestamps
+
+  History list:
+    - Scrollable list of all health checks
+
+--------------------------------------------------------------------------------
+8.6 PIPELINE METRICS PAGE (app/(dashboard)/system/metrics/page.tsx) - 125 lines
+--------------------------------------------------------------------------------
+Shows pipeline performance metrics over time.
+
+Imports: dynamic, useMemo, 3 lucide icons, ChartCard, StatCard,
+  EmptyState/ErrorCard, ChartSkeleton, useSystemMetrics, formatNumber
+
+useMemo: rows - reversed metrics with formatted dates
+
+JSX:
+  4 StatCards:
+    - Total Raw Posts
+    - Total Sentiment Posts
+    - Total Analyses
+    - Latest Run timestamp
+
+  4 GrowthCharts (each full width):
+    - Raw Posts Over Time (blue)
+    - Sentiment Posts Over Time (green)
+    - Hourly Sentiment Over Time (orange)
+    - Analysis Results Over Time (purple)
+
+--------------------------------------------------------------------------------
+8.7 ALERTS PAGE (app/(dashboard)/system/alerts/page.tsx) - 146 lines
+--------------------------------------------------------------------------------
+Shows system alerts with filtering.
+
+Imports: useMemo, useState, 3 lucide icons, Badge, Button,
+  EmptyState/ErrorCard, CardSkeleton, Select components, useSystemAlerts,
+  cn, formatDateTime, formatRelativeTime
+
+State: severity (string), status (string)
+
+useMemo: filtered - filters by severity and open/closed status
+
+JSX:
+  Filter bar:
+    - Severity filter (All / Critical / Warning / Info)
+    - Status filter (All / Open / Closed)
+
+  Alert list:
+    Each alert shows:
+      - Severity badge (colored)
+      - Alert message
+      - Timestamp (relative: "5m ago")
+      - Status indicator
+
+--------------------------------------------------------------------------------
+8.8 DATA QUALITY PAGE (app/(dashboard)/system/data-quality/page.tsx) - 193 lines
+--------------------------------------------------------------------------------
+Shows data quality report with per-coin breakdowns.
+
+Imports: useMemo, 2 lucide icons, Card components, Progress, HealthBadge,
+  StatCard, EmptyState/ErrorCard, CardSkeleton, Button,
+  useSystemDataQuality, formatDateTime, downloadFile
+
+useMemo derivations (3):
+  - coins: Data quality per coin
+  - issueTotals: Total issues by type
+  - missingSentiment: Coins missing sentiment data
+
+JSX:
+  4 StatCards:
+    - Total Issues
+    - Coins Tracked
+    - Coverage % (with Progress bar)
+    - Last Checked timestamp
+
+  Coverage by coin section:
+    - For each coin: Progress bar showing data completeness
+
+  Issue distribution card:
+    - Bar chart of issues by type
+
+  Per-coin checks grid:
+    - For each coin: card showing quality metrics and issues
+
+--------------------------------------------------------------------------------
+8.9 COIN DETAIL PAGE (app/(dashboard)/coin/[symbol]/page.tsx) - 289 lines
+--------------------------------------------------------------------------------
+Detailed view for a single coin. Most complex page.
+
+Imports: notFound, useParams, 4 lucide icons, Button, CoinSelector,
+  MetricCard, ReportCard, ChartCard, HealthBadge, EmptyState/ErrorCard,
+  ChartSkeleton, DropdownMenu components, SentimentPriceOverlay,
+  COINS/COIN_NAMES, ApiError, 3 hooks, 5 utils, HypothesisGauge
+
+State: none (derived from URL params + queries)
+
+JSX Structure:
+  1. Coin header:
+     - CoinSelector dropdown
+     - Coin name display
+     - Export dropdown (JSON/CSV/MD)
+
+  2. <HypothesisGauge> - Shows hypothesis test results for this coin
+
+  3. 5 MetricCards in a row:
+     - Current Price (USD formatted)
+     - Pearson Correlation (r value, colored)
+     - Optimal Lag (hours)
+     - Granger P-value (colored by significance)
+     - Walk-forward Score (r value)
+
+  4. Loading/Error/Empty states with Progress bar
+
+  5. <SentimentPriceOverlay> - Full width price vs sentiment chart
+
+  6. Research summary:
+     - Pre tag with monospace text
+     - ReportCard component
+
+================================================================================
+                         9. HOOKS (lib/hooks.ts)
+================================================================================
+
+Lines: 111
+Exports: queryKeys (factory), STALE_TIME (15s), 10 custom hooks
+
+queryKeys structure:
+  coins: ["coins"]
+  overlay: (coin, hours) => ["overlay", coin, hours]
+  analysisLatest: ["analysis", "latest"]
+  analysisHistory: (coin?) => ["analysis", "history", coin]
+  analysisForCoin: (coin) => ["analysis", coin]
+  analysisReport: (coin) => ["analysis", "report", coin]
+  systemHealth: (limit) => ["system", "health", limit]
+  systemMetrics: (limit) => ["system", "metrics", limit]
+  systemAlerts: (limit) => ["system", "alerts", limit]
+  systemDataQuality: ["system", "data-quality"]
+
+Hooks:
+  useCoins() - staleTime: 5 min, returns { data: string[] }
+  useOverlay(coin, hours=168) - retry: 1
+  useAnalysisLatest() - returns { data: AnalysisResult }
+  useAnalysisHistory(coin?) - returns { data: AnalysisResult[] }
+  useAnalysisForCoin(coin) - retry: 1
+  useAnalysisReport(coin) - retry: 1
+  useSystemHealth(limit=200) - returns { data: HealthCheckResult[] }
+  useSystemMetrics(limit=50) - returns { data: PipelineMetric[] }
+  useSystemAlerts(limit=50) - returns { data: SystemAlert[] }
+  useSystemDataQuality() - returns { data: DataQualityResponse }
+  useRefresh() - returns callback that invalidates all queries
+
+================================================================================
+                      10. API CLIENT (lib/api.ts)
+================================================================================
+
+Lines: 90
+Exports: ApiError class, API_BASE_URL constant, api object
+
+API_BASE_URL:
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+
+ApiError class:
+  extends Error
+  properties: status (number), detail (string)
+
+Generic request<T> function:
+  - Adds Content-Type: application/json header
+  - Throws ApiError on non-OK responses
+  - Parses error detail from response body
+
+api object methods:
+  coins()                          -> GET /coins
+  overlay(coin, hours)             -> GET /coins/:coin/overlay?hours=
+  analysisLatest()                 -> GET /analysis/latest
+  analysisHistory(coin?, limit?)   -> GET /analysis/history
+  analysisForCoin(coin, limit?)    -> GET /analysis/:coin
+  analysisReport(coin)             -> GET /analysis/report/:coin
+  systemHealth(limit)              -> GET /system/health
+  systemMetrics(limit)             -> GET /system/metrics
+  systemAlerts(limit)              -> GET /system/alerts
+  systemDataQuality()              -> GET /system/data-quality
+
+================================================================================
+                       11. TYPES (lib/types.ts)
+================================================================================
+
+Lines: 130
+
+Type: HealthStatus = "PASS" | "WARNING" | "ERROR"
+
+Interfaces (15):
+
+  Coin { symbol: string }
+  CoinsResponse { coins: string[] }
+
+  SentimentPoint { timestamp: string, sentiment: number }
+  PricePoint { timestamp: string, price: number }
+  OverlayResponse { coin: string, prices: PricePoint[], sentiment: SentimentPoint[], hours: number }
+
+  AnalysisResult {
+    coin: string, generated_at: string, sample_size: number,
+    pearson_r: number, optimal_lag_hours: number,
+    granger_p_value: number, walk_forward_r: number,
+    signal_strength: string, confidence: string,
+    hypothesis_status: string, summary: string
+  }
+  AnalysisListResponse { results: AnalysisResult[] }
+  AnalysisReportResponse { coin: string, report: AnalysisResult, generated_at: string }
+
+  HealthCheckResult {
+    check_name: string, status: HealthStatus, message: string,
+    timestamp: string, details?: Record<string, unknown>
+  }
+  SystemHealthResponse { checks: HealthCheckResult[], total: number }
+
+  PipelineMetric {
+    date: string, raw_posts: number, sentiment_posts: number,
+    hourly_sentiment_posts: number, analysis_results: number
+  }
+  SystemMetricsResponse { metrics: PipelineMetric[] }
+
+  SystemAlert {
+    id: string, severity: string, message: string,
+    status: string, created_at: string
+  }
+  SystemAlertsResponse { alerts: SystemAlert[], total: number }
+
+  DataQualityIssue { issue_type: string, count: number }
+  DataQualityCoin {
+    coin: string, total_records: number, null_sentiment: number,
+    issues: DataQualityIssue[]
+  }
+  DataQualityReport { coins: DataQualityCoin[], total_issues: number, last_checked: string }
+  DataQualityResponse { report: DataQualityReport }
+
+  ApiError { status: number, detail: string }
+
+================================================================================
+                      12. UTILITIES (lib/utils.ts)
+================================================================================
+
+Lines: 113
+
+cn(...inputs)             - Tailwind class merge (clsx + twMerge)
+formatNumber(n, digits=2) - Locale string with decimals
+formatPrice(n)            - Price formatting (2-4 decimals based on magnitude)
+formatPercent(n, digits=1)- Percentage formatting with % sign
+formatDateTime(iso)       - "en-GB" format: "DD Mon HH:MM"
+formatRelativeTime(iso)   - "Xm ago" / "Xh ago" / "Xd ago"
+isAnalysisReady(r)        - Checks if analysis has generated_at or sample_size >= 50
+downloadFile(filename, content, mime) - Creates blob URL and triggers download
+analysisToCsv(rows)       - Converts array of objects to CSV string
+
+================================================================================
+                     13. NAVIGATION (lib/navigation.ts)
+================================================================================
+
+Lines: 46
+
+COINS: ["BTC", "ETH", "SOL", "XRP", "DOGE"]
+
+COIN_NAMES: {
+  BTC: "Bitcoin",
+  ETH: "Ethereum",
+  SOL: "Solana",
+  XRP: "XRP",
+  DOGE: "Dogecoin"
+}
+
+NavItem interface: { title: string, href: string, icon: LucideIcon }
+
+mainNav: [
+  { title: "Overview", href: "/", icon: Home },
+  { title: "Markets", href: "/coin", icon: TrendingUp },
+  { title: "Analysis", href: "/analysis", icon: BarChart3 },
+  { title: "Reports", href: "/reports", icon: FileText },
+  { title: "System Health", href: "/system/health", icon: HeartPulse },
+  { title: "Pipeline Metrics", href: "/system/metrics", icon: TrendingUp },
+  { title: "Alerts", href: "/system/alerts", icon: Bell },
+  { title: "Data Quality", href: "/system/data-quality", icon: ShieldCheck }
+]
+
+footerNav: [
+  { title: "Settings", href: "/settings", icon: Settings }
+]
+
+================================================================================
+                         14. DEPENDENCIES
+================================================================================
+
+Production:
+  @base-ui/react ^1.7.0           (unstyled UI primitives)
+  @tanstack/react-query ^5.101.4  (data fetching/caching)
+  class-variance-authority ^0.7.1  (variant-based styling)
+  clsx ^2.1.1                     (conditional classNames)
+  date-fns ^4.4.0                 (date formatting - imported but unused)
+  lucide-react ^1.28.0            (icons)
+  next 15.5.22                    (framework)
+  next-themes ^0.4.6              (dark/light theme)
+  react 19.1.0                    (UI library)
+  react-dom 19.1.0                (DOM renderer)
+  recharts ^3.10.1                (charts)
+  shadcn ^4.16.1                  (component generator)
+  tailwind-merge ^3.6.0           (Tailwind class merge)
+  tailwindcss-animate ^1.0.7      (animation utilities)
+  tw-animate-css ^1.4.0           (Tailwind animation CSS)
+
+Dev:
+  @tailwindcss/postcss ^4
+  tailwindcss ^4
+  typescript ^5
+  eslint ^9
+  eslint-config-next 15.5.22
+  @types/node ^20
+  @types/react ^19
+  @types/react-dom ^19
+  @eslint/eslintrc ^3
+
+================================================================================
+                         15. KEY PATTERNS
+================================================================================
+
+1. All pages are "use client" components (no SSR except layouts)
+2. Dynamic imports with ssr: false for heavy chart components
+3. Consistent use of "glass-panel" CSS class for card-like surfaces
+4. Font: Geist Sans (heading/body) + Geist Mono (data/metrics)
+5. Coin list is hardcoded: BTC, ETH, SOL, XRP, DOGE
+6. All data is read-only from Python/FastAPI backend
+7. Theme: Vercel-inspired light theme with blue primary (#0070f3)
+8. Sharp corners (radius: 0px) throughout
+9. Dark tooltips (#08090C background) for all charts
+10. Sidebar with collapsible Markets section for coin navigation
+11. Real-time clock and API status indicator in top nav
+12. Global refresh button invalidates all React Query caches
+13. Error handling: ErrorCard with retry buttons
+14. Loading states: ChartSkeleton, CardSkeleton, TableSkeleton
+15. Empty states: EmptyState with dashed borders and icons
+
+================================================================================
+                              END OF FILE
+================================================================================
